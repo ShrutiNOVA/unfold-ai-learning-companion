@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f3ea">
+  <meta name="theme-color" content="#101211">
   <meta name="description" content="Unfold is a guided Binary Search practice workspace.">
   <title>Binary Search · Unfold</title>
 </head>
@@ -11,25 +11,30 @@
   <a class="skip" href="#tutor-title">Skip to the tutor</a>
   <header class="masthead">
     <div class="mast-inner">
-      <div class="brand"><span class="fold" aria-hidden="true"></span><span>Unfold</span></div>
-      <span class="tagline">Understanding, one thought at a time.</span>
-      <button class="quiet" id="concept-open" type="button">Concept card <span aria-hidden="true">↗</span></button>
+      <div class="brand"><span class="fold" aria-hidden="true"><i></i><i></i><i></i></span><span>Unfold</span></div>
+      <div class="breadcrumb"><span>Practice</span><span aria-hidden="true">/</span><strong>Binary Search</strong></div>
+      <button class="button secondary" id="concept-open" type="button" aria-haspopup="dialog"><span class="book-icon" aria-hidden="true"></span>Concept Card</button>
     </div>
   </header>
+
   <main class="workspace">
     <section class="practice" aria-labelledby="problem-title">
-      <p class="eyebrow">Guided practice</p>
+      <p class="eyebrow"><span aria-hidden="true"></span>Guided practice</p>
       <h1 id="problem-title">Binary Search</h1>
-      <p class="problem-intro">Explain how Binary Search locates the target.</p>
-      </section>
-      <section class="array-panel" aria-label="Practice array">
-        <div class="array-heading"><span>Sorted array</span><span class="target">Target <strong>31</strong></span></div>
-        <ol class="array" id="array" aria-label="Array values and indices"></ol>
-      </section>
-      <details class="checklist" open>
-        <summary>What to include in your trace</summary>
-        <ul id="requirements"></ul>
-      </details>
+      <p class="problem-intro">Explain how binary search locates the target in the sorted array.</p>
+    </section>
+
+    <section class="array-panel" aria-label="Practice array">
+      <div class="array-heading"><span>Sorted array</span><span class="target">Target <strong>31</strong></span></div>
+      <ol class="array" id="array" aria-label="Array values and indices"></ol>
+      <div class="array-meta"><span>Zero-based indices</span><span>9 elements</span></div>
+    </section>
+
+    <details class="checklist" open>
+      <summary>What to include <span class="chevron" aria-hidden="true"></span></summary>
+      <ul id="requirements"></ul>
+    </details>
+
     <section class="tutor" aria-labelledby="tutor-title">
       <header class="tutor-head">
         <div class="tutor-identity">
@@ -37,30 +42,39 @@
           <div><h2 id="tutor-title" tabindex="-1">Unfold tutor</h2><p id="hint-budget">Up to 2 hints</p></div>
         </div>
         <div class="progress">
-          <div class="ticks" aria-hidden="true"><i></i><i></i><i></i></div>
           <span id="progress-label">0 of 3 turns used</span>
+          <div class="ticks" aria-hidden="true"><i></i><i></i><i></i></div>
         </div>
       </header>
       <div class="tutor-body" id="conversation" tabindex="0" role="log" aria-label="Tutor conversation" aria-live="polite" aria-relevant="additions"></div>
-      <form id="composer">
-        <label for="answer">Your reasoning</label>
-        <textarea id="answer" maxlength="2000" rows="3" aria-describedby="privacy-note" placeholder="Write your trace or ask for a hint…"></textarea>
-        <p class="composer-note" id="privacy-note">Keep your response to the exercise. Leave out personal details.</p>
-        <div class="composer-actions">
-          <button type="button" class="quiet" id="show" aria-describedby="solution-note" disabled>Show solution</button>
-          <span class="visually-hidden" id="solution-note">Reveals the worked solution and ends this run.</span>
-          <button type="submit" class="primary" id="submit" disabled>Send attempt <span aria-hidden="true">↑</span></button>
+      <div class="tutor-bottom">
+        <p id="status" class="status" role="status" tabindex="-1"></p>
+        <form id="composer">
+          <label for="answer">Your reasoning</label>
+          <div class="composer-shell">
+            <textarea id="answer" maxlength="2000" rows="2" aria-describedby="privacy-note" placeholder="Describe how your search progresses…"></textarea>
+            <div class="composer-actions">
+              <button type="button" class="button quiet" id="show" aria-describedby="solution-note" disabled>Show solution</button>
+              <span class="visually-hidden" id="solution-note">Reveals the worked solution and ends this run.</span>
+              <button type="submit" class="button primary" id="submit" aria-keyshortcuts="Meta+Enter Control+Enter" disabled><span id="submit-label">Send attempt</span><span aria-hidden="true">↑</span></button>
+            </div>
+          </div>
+          <div class="composer-note"><p id="privacy-note">Leave out personal details.</p><p class="shortcut" aria-hidden="true"><kbd id="submit-key">Ctrl</kbd> <kbd>↵</kbd> to send</p></div>
+        </form>
+        <div class="run-footer" id="run-footer" hidden>
+          <div><strong id="run-footer-title">Run complete</strong><p id="run-footer-detail">Start again with a fresh attempt.</p></div>
+          <button type="button" class="button primary" id="reset">Start New Run <span aria-hidden="true">↗</span></button>
         </div>
-      </form>
-      <div class="run-footer" id="run-footer" hidden>
-        <button type="button" class="primary" id="reset">Start New Run <span aria-hidden="true">↗</span></button>
       </div>
-      <p id="status" class="status" role="status" tabindex="-1"></p>
     </section>
   </main>
+
   <dialog id="concept" aria-labelledby="concept-title">
-    <div class="dialog-head"><h2 id="concept-title">Binary Search Concept Card</h2><form method="dialog"><button class="quiet" aria-label="Close concept card">Close</button></form></div>
-    <div id="concept-body"></div>
+    <div class="dialog-head">
+      <div><p class="eyebrow">Concept Card</p><h2 id="concept-title">Binary Search</h2></div>
+      <form method="dialog"><button class="button secondary close" aria-label="Close concept card">×</button></form>
+    </div>
+    <div id="concept-body" class="dialog-content"></div>
   </dialog>
   <script type="module" src="/client/main.ts"></script>
 </body>

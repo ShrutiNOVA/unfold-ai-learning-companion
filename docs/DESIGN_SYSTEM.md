@@ -1,7 +1,15 @@
-# Design system
+# Unfold 2.0 design system
 
-The palette uses warm ivory (#F5F3EA), forest (#304E3C), ink (#20382A), pale sage (#E7EEE4) and sand (#DCC89D). System serif headings and familiar system sans body text keep load times predictable. Monospace indexes align array values and bounds.
+## Workspace
 
-Desktop pairs the exercise with a focusable scrolling conversation. At 720 px or in a short viewport the layout stacks and the page scrolls, with only the compact array and target pinned. The composer and reset retain one obvious primary action. The native Concept Card dialog supports keyboard focus and Escape. The conversation and turn status use live regions. Visible focus outlines, explicit labels, text equivalents for color and reduced-motion support apply to the replay.
+The main view pairs a fixed exercise rail with a tutor timeline. The rail contains the exercise prompt, a neutral array with zero-based indices, and a collapsible report checklist. All array cells share the same treatment before reveal authorization. Desktop uses a bounded conversation with the composer below it. At narrow widths the layout becomes a naturally scrolling page and only the array and target pin to the top.
 
-A sent message appears immediately beside an inline status. The transcript retains that single entry on retry. Terminal responses focus the first result heading, and replay controls keep keyboard focus at either end. The input boundary exceeds 3:1 against its fill.
+The first message frames the task without showing an algorithm step. Its hint shortcut drafts a question and keeps it editable until submission. The composer groups drafting, solution request and send, and displays the platform's keyboard shortcut. The drawer keeps the supplied Concept Card in a predictable location and restores the trigger focus on close. Replay controls and a collapsible complete trace appear after the server authorizes a solution. The assessment groups the label, observed evidence and next action above reset.
+
+## Visual language
+
+Graphite canvas (#101211), panel (#161917), raised surfaces (#1c201d), and soft sage (#b9d9bf) establish a dark, readable hierarchy. Amber identifies fallback, and warm red identifies recoverable errors. System sans-serif is used for the interface, while monospaced numerals keep slots and indices aligned. A subtle grid distinguishes the practice array as a data surface. Default composer boundary contrast is 3.52:1 against the field. Representative foreground ratios exceed 4.5:1.
+
+## Motion and accessibility
+
+CSS moves the workspace and new messages a few pixels on entry. Hint accents, turn segments, thinking dots, drawer and replay cells animate state changes. Buttons give restrained press feedback. A reduced-motion query removes these effects across the interface. Focus remains visible on keyboard movement. Terminal responses focus the corresponding result heading. Closing the Concept Card returns focus to its trigger. Replay controls indicate their bounds without losing keyboard focus.

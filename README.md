@@ -1,6 +1,6 @@
 # Unfold
 
-Unfold is a guided learning companion for the PromptWars Binary Search Concept Card. Learners explain a search trace, receive targeted Socratic guidance and leave with one next step.
+Unfold is a guided learning companion for the PromptWars Binary Search Concept Card. Learners explain a search trace in a dark workspace with a Concept Card drawer, receive targeted Socratic guidance and leave with one next step.
 
 ## Run locally
 
