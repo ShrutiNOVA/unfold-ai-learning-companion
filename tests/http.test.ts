@@ -75,3 +75,14 @@ test('API validates origin, action, revision and request size', async () => {
   const valid = await post('/api/turn', payload(0), cookie)
   assert.equal((await valid.json() as Turn).turns, 1)
 })
+
+
+test('public HTML sets browser security headers and exposes no worked solution', async () => {
+  const response = await fetch(origin!)
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
+  assert.match(response.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/)
+  const html = await response.text()
+  assert.match(html, /Target <strong>31/)
+  assert.doesNotMatch(html, /Found at index 5|31 is greater\. Set low = 5/)
+})

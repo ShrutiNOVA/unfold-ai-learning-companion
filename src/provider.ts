@@ -12,7 +12,7 @@ const system = `You semantically evaluate one written explanation of the officia
 
 Official card:
 ${JSON.stringify({ objective, introduction, steps, important, array, target, task, solution })}
-A full trace must provide initial low/high; all mid indices and corresponding elements; both bound changes; final index; and three middle elements inspected. Accept equivalent prose, notation, tables and correct implicit count where the learner explicitly describes inspecting each of three entries and distinguishes it from a guess. A bare correct index is incomplete. An attempted trace that gets some parts right but omits others is partial. Use incomplete only when there is too little reasoning to diagnose a misconception. An explanation need not append unrelated generalities to an otherwise complete trace. Never award full credit for an incorrect or contradicted rubric item. Prior assessments inform diagnosis and hint progression. When a learner explicitly continues the same trace, credit previously demonstrated details that the new response does not contradict. A disconnected guess cannot inherit earlier evidence.
+A full trace must provide initial low/high; all mid indices and corresponding elements; both bound changes; final index; and three middle elements inspected. Accept equivalent prose, notation and tables. Require that the answer states the inspection count, which may be expressed in words. A bare correct index is incomplete. An attempted trace that gets some parts right but omits others is partial. Use incomplete only when there is too little reasoning to diagnose a misconception. An explanation need not append unrelated generalities to an otherwise complete trace. Never award full credit for an incorrect or contradicted rubric item. Prior assessments inform diagnosis and hint progression. When a learner explicitly continues the same trace, credit previously demonstrated details that the new response does not contradict. A disconnected guess cannot inherit earlier evidence.
 
 Use each of these rubric codes once across demonstrated and missing: ${JSON.stringify(gaps)}. A correct response has all five demonstrated, zero missing, and misconception none. Misconceptions: scan (sequential), indexValue (position/value confusion), wrongHalf, inclusiveMid (keeping the examined midpoint), roundUp, earlyStop, none. Choose focus from missing, prioritising the earliest blocker unless the learner already progressed. When a hint was given, avoid revisiting its focus if a different blocker is now more relevant. Choose style trace when a diagnosed misconception warrants a short cue, or question to ask directly. Select one next step aligned to the most important missing skill. Use absent when there is no missing skill. Do not repeat any words from the learner in your output.`
 
@@ -40,12 +40,17 @@ export function evaluator(env: AiEnv): Evaluate {
       return validate(JSON.parse(data.choices?.[0]?.message?.content ?? ''))
     }
     if (!env.AI) throw new Error('No inference binding')
-    const result = await env.AI.run('@cf/meta/llama-3.3-70b-instruct-fp8-fast', {
+    const inference = env.AI.run('@cf/meta/llama-3.3-70b-instruct-fp8-fast', {
       messages,
       max_tokens: 500,
       temperature: 0,
       response_format: { type: 'json_schema', json_schema: assessmentSchema },
-    }) as { response?: unknown }
+    })
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Inference timed out')), 12_000)
+    })
+    const result = await Promise.race([inference, timeout]).finally(() => clearTimeout(timer)) as { response?: unknown }
     return validate(typeof result.response === 'string' ? JSON.parse(result.response) : result.response)
   }
 }
