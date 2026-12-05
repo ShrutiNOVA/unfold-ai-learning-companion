@@ -8,7 +8,7 @@
   <title>Binary Search · Unfold</title>
 </head>
 <body>
-  <a class="skip" href="#composer">Skip to your response</a>
+  <a class="skip" href="#tutor-title">Skip to the tutor</a>
   <header class="masthead">
     <div class="mast-inner">
       <div class="brand"><span class="fold" aria-hidden="true"></span><span>Unfold</span></div>
@@ -21,39 +21,41 @@
       <p class="eyebrow">Guided practice</p>
       <h1 id="problem-title">Binary Search</h1>
       <p class="problem-intro">Explain how Binary Search locates the target.</p>
-      <div class="array-panel">
+      </section>
+      <section class="array-panel" aria-label="Practice array">
         <div class="array-heading"><span>Sorted array</span><span class="target">Target <strong>31</strong></span></div>
         <ol class="array" id="array" aria-label="Array values and indices"></ol>
-      </div>
+      </section>
       <details class="checklist" open>
         <summary>What to include in your trace</summary>
         <ul id="requirements"></ul>
       </details>
-    </section>
     <section class="tutor" aria-labelledby="tutor-title">
       <header class="tutor-head">
         <div class="tutor-identity">
           <span class="tutor-mark" aria-hidden="true">✳</span>
-          <div><h2 id="tutor-title">Unfold tutor</h2><p>Think through the search together.</p></div>
+          <div><h2 id="tutor-title" tabindex="-1">Unfold tutor</h2><p id="hint-budget">Up to 2 hints</p></div>
         </div>
         <div class="progress">
           <div class="ticks" aria-hidden="true"><i></i><i></i><i></i></div>
           <span id="progress-label">0 of 3 turns used</span>
         </div>
       </header>
-      <div class="tutor-body" id="conversation" role="log" aria-label="Tutor conversation" aria-live="polite"></div>
+      <div class="tutor-body" id="conversation" tabindex="0" role="log" aria-label="Tutor conversation" aria-live="polite" aria-relevant="additions"></div>
       <form id="composer">
         <label for="answer">Your reasoning</label>
-        <textarea id="answer" maxlength="2000" rows="3" placeholder="Describe your search trace or ask for a hint…"></textarea>
+        <textarea id="answer" maxlength="2000" rows="3" aria-describedby="privacy-note" placeholder="Write your trace or ask for a hint…"></textarea>
+        <p class="composer-note" id="privacy-note">Keep your response to the exercise. Leave out personal details.</p>
         <div class="composer-actions">
-          <button type="button" class="quiet" id="show" disabled>Show solution</button>
+          <button type="button" class="quiet" id="show" aria-describedby="solution-note" disabled>Show solution</button>
+          <span class="visually-hidden" id="solution-note">Reveals the worked solution and ends this run.</span>
           <button type="submit" class="primary" id="submit" disabled>Send attempt <span aria-hidden="true">↑</span></button>
         </div>
       </form>
       <div class="run-footer" id="run-footer" hidden>
         <button type="button" class="primary" id="reset">Start New Run <span aria-hidden="true">↗</span></button>
       </div>
-      <p id="status" class="status" role="status"></p>
+      <p id="status" class="status" role="status" tabindex="-1"></p>
     </section>
   </main>
   <dialog id="concept" aria-labelledby="concept-title">

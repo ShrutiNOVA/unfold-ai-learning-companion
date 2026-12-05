@@ -113,20 +113,31 @@ export default {
     if (request.method === 'GET' && url.pathname === '/api/health') return json({ status: 'ok' })
     if (request.method !== 'POST') return failure('Use POST for this operation.', 405)
     if (request.headers.get('Origin') !== url.origin) return failure('This request must come from Unfold.', 403)
+    const matched = /^\/api\/runs\/([a-f0-9-]+)\/(turn|reset)$/.exec(url.pathname)
+    const route = matched && uuid.test(matched[1]) ? matched : null
     const cookie = request.headers.get('Cookie')?.split(';').map(item => item.trim())
       .find(item => item.startsWith(runCookie + '='))?.slice(runCookie.length + 1)
-    const existing = cookie && uuid.test(cookie) ? env.RUNS.getByName(cookie) : undefined
+    const existing = route && cookie && uuid.test(cookie)
+      ? env.RUNS.getByName(`${route[1]}:${cookie}`) : undefined
+    const secure = url.protocol === 'https:' ? '; Secure' : ''
+    const cookieFor = (run: string, secret: string, age: number) =>
+      `${runCookie}=${secret}; Path=/api/runs/${run}; HttpOnly; SameSite=Strict; Max-Age=${age}${secure}`
 
     try {
-      if (url.pathname === '/api/run') {
+      if (url.pathname === '/api/run' || route?.[2] === 'reset') {
         const run = crypto.randomUUID()
-        await existing?.retire()
-        await env.RUNS.getByName(run).initialise()
-        const secure = url.protocol === 'https:' ? '; Secure' : ''
-        return json({ turns: 0 }, 201, { 'Set-Cookie': `${runCookie}=${run}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${expiry}${secure}` })
+        const secret = crypto.randomUUID()
+        await env.RUNS.getByName(`${run}:${secret}`).initialise()
+        const response = json({ run, turns: 0 }, 201)
+        response.headers.append('Set-Cookie', cookieFor(run, secret, expiry))
+        if (route) {
+          await existing?.retire()
+          response.headers.append('Set-Cookie', cookieFor(route[1], '', 0))
+        }
+        return response
       }
-      if (url.pathname === '/api/turn') {
-        if (!existing) return failure('Start a new run before submitting.', 410)
+      if (route?.[2] === 'turn') {
+        if (!existing) return failure('This run expired. Start a new run to continue.', 410)
         const submission = await readSubmission(request)
         if (!submission) return failure('This submission could not be read.', 400)
         const result = await existing.submit(submission)

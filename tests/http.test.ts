@@ -12,14 +12,20 @@ const post = (path: string, payload: unknown, cookie = '', from = origin) =>
     body: JSON.stringify(payload),
   })
 
-async function start(cookie = '') {
-  const response = await post('/api/run', {}, cookie)
+async function start(previous?: { run: string; cookie: string }) {
+  const response = await post(previous ? `/api/runs/${previous.run}/reset` : '/api/run', {}, previous?.cookie)
   assert.equal(response.status, 201)
-  const header = response.headers.get('set-cookie')!
+  const header = response.headers.getSetCookie()[0]
   assert.match(header, /HttpOnly/)
   assert.match(header, /SameSite=Strict/)
   if (origin!.startsWith('https:')) assert.match(header, /; Secure/)
-  return header.split(';')[0]
+  const { run } = await response.json() as { run: string }
+  assert.ok(header.includes(`Path=/api/runs/${run};`))
+  return { run, cookie: header.split(';')[0] }
+}
+
+function submit(session: { run: string; cookie: string }, payload: unknown, from = origin) {
+  return post(`/api/runs/${session.run}/turn`, payload, session.cookie, from)
 }
 
 const payload = (revision: number, action: Action = { kind: 'attempt', answer: '' }) =>
@@ -29,21 +35,21 @@ test('API serializes submissions sharing a revision and replays a duplicate', as
   const cookie = await start()
   const a = payload(0)
   const b = payload(0)
-  const [first, second] = await Promise.all([post('/api/turn', a, cookie), post('/api/turn', b, cookie)])
+  const [first, second] = await Promise.all([submit(cookie, a), submit(cookie, b)])
   assert.deepEqual([first.status, second.status].sort(), [200, 409])
   const winner = first.ok ? a : b
   const original = await (first.ok ? first : second).json()
-  const replay = await post('/api/turn', winner, cookie)
+  const replay = await submit(cookie, winner)
   assert.equal(replay.status, 200)
   assert.deepEqual(await replay.json(), original)
-  const next = await post('/api/turn', payload(1), cookie)
+  const next = await submit(cookie, payload(1))
   assert.equal((await next.json() as Turn).turns, 2)
 })
 
 test('API honors third-turn reveal and rejects a fourth submission', async () => {
   const cookie = await start()
   for (let revision = 0; revision < 3; revision++) {
-    const response = await post('/api/turn', payload(revision), cookie)
+    const response = await submit(cookie, payload(revision))
     assert.equal(response.status, 200)
     assert.equal(response.headers.get('cache-control'), 'no-store')
     const turn = await response.json() as Turn
@@ -52,27 +58,42 @@ test('API honors third-turn reveal and rejects a fourth submission', async () =>
     assert.equal(Boolean(turn.solution), revision === 2)
     assert.equal(turn.summary?.label, revision === 2 ? 'Getting Started' : undefined)
   }
-  assert.equal((await post('/api/turn', payload(3, { kind: 'solution' }), cookie)).status, 409)
+  assert.equal((await submit(cookie, payload(3, { kind: 'solution' }))).status, 409)
 })
 
 test('API reset retires the previous run and resets counters', async () => {
   const previous = await start()
-  const resolved = await post('/api/turn', payload(0, { kind: 'solution' }), previous)
+  const resolved = await submit(previous, payload(0, { kind: 'solution' }))
   assert.equal((await resolved.json() as Turn).summary?.label, 'Getting Started')
   const current = await start(previous)
-  assert.notEqual(previous, current)
-  assert.equal((await post('/api/turn', payload(0), previous)).status, 410)
-  const nextTurn = await post('/api/turn', payload(0), current)
+  assert.notEqual(previous.run, current.run)
+  assert.equal((await submit(previous, payload(0))).status, 410)
+  const nextTurn = await submit(current, payload(0))
   assert.equal((await nextTurn.json() as Turn).turns, 1)
+})
+
+test('two open tabs keep separate counters and cannot spend each other’s turns', async () => {
+  const [left, right] = await Promise.all([start(), start()])
+  const crossed = await submit({ run: right.run, cookie: left.cookie }, payload(0, { kind: 'solution' }))
+  assert.equal(crossed.status, 410)
+  for (const session of [left, right]) {
+    const response = await submit(session, payload(0))
+    assert.equal(response.status, 200)
+    assert.equal((await response.json() as Turn).turns, 1)
+  }
+  await start(left)
+  assert.equal((await submit(left, payload(1))).status, 410)
+  const stillActive = await submit(right, payload(1))
+  assert.equal((await stillActive.json() as Turn).turns, 2)
 })
 
 test('API validates origin, action, revision and request size', async () => {
   const cookie = await start()
-  assert.equal((await post('/api/turn', payload(0), cookie, 'https://example.com')).status, 403)
-  assert.equal((await post('/api/turn', { ...payload(3), revision: -1 }, cookie)).status, 400)
-  assert.equal((await post('/api/turn', { ...payload(0), action: { kind: 'other' } }, cookie)).status, 400)
-  assert.equal((await post('/api/turn', { ...payload(0), padding: 'p'.repeat(17_000) }, cookie)).status, 400)
-  const valid = await post('/api/turn', payload(0), cookie)
+  assert.equal((await submit(cookie, payload(0), 'https://example.com')).status, 403)
+  assert.equal((await submit(cookie, { ...payload(3), revision: -1 })).status, 400)
+  assert.equal((await submit(cookie, { ...payload(0), action: { kind: 'other' } })).status, 400)
+  assert.equal((await submit(cookie, { ...payload(0), padding: 'p'.repeat(17_000) })).status, 400)
+  const valid = await submit(cookie, payload(0))
   assert.equal((await valid.json() as Turn).turns, 1)
 })
 

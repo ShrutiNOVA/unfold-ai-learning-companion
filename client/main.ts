@@ -1,5 +1,6 @@
 import './style.css'
 import { array, objective, introduction, steps, important, task } from '../src/concept.ts'
+import { containsPersonalDetails } from '../src/private-input.ts'
 import type { Action, Turn } from '../src/contract.ts'
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -38,45 +39,65 @@ for (const point of important) considerations.append(el('li', point))
 notes.append(instructions, el('h3', 'Important points'), considerations)
 byId<HTMLButtonElement>('concept-open').addEventListener('click', () => dialog.showModal())
 
+let run: string | undefined
 let revision = 0
 let ready = false
 let pending = false
 let ended = false
 let retry: { id: string; revision: number; action: Action } | undefined
+let inactive = false
+const scrollToEntry = (entry: HTMLElement) => entry.scrollIntoView({ block: 'nearest' })
 
-function entry(label: string, content: string, student = false) {
-  const item = el('article', undefined, student ? 'message learner' : 'message')
-  item.append(el('p', label, 'message-label'), el('p', content, 'message-content'))
-  conversation.append(item)
+class RequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message) }
 }
 
-function paintProgress(turns: number) {
+function entry(label: string, content: string, style = '') {
+  const item = el('article', undefined, `message ${style}`)
+  item.append(el('p', label, 'message-label'), el('p', content, 'message-content'))
+  conversation.append(item)
+  return item
+}
+
+function paintProgress(turns: number, hints = 0, clarified = false) {
   byId('progress-label').textContent = `${turns} of 3 turns used`
+  byId('hint-budget').textContent = turns === 0 ? 'Up to 2 hints' : `${hints} of ${clarified ? 1 : 2} hints used`
   document.querySelectorAll('.ticks i').forEach((tick, index) => tick.classList.toggle('spent', index < turns))
 }
 
 function controls() {
-  send.disabled = !ready || pending || ended
-  show.disabled = !ready || pending || ended || Boolean(retry)
-  input.readOnly = pending || Boolean(retry)
+  send.disabled = !ready || pending || ended || inactive
+  show.disabled = !ready || pending || ended || inactive || Boolean(retry)
+  input.readOnly = pending || Boolean(retry) || inactive
   reset.disabled = pending
   composer.hidden = ended || !ready
-  footer.hidden = ready && !ended
+  footer.hidden = ready && !ended && !retry && !inactive
   send.firstChild!.textContent = retry ? 'Retry submission ' : 'Send attempt '
 }
 
 async function post<T>(route: string, body: unknown): Promise<T> {
-  const response = await fetch(route, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  })
-  const result = await response.json()
-  if (!response.ok) throw new Error(result.error ?? 'Something went wrong.')
-  return result as T
+  let response: Response
+  try {
+    response = await fetch(route, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      signal: AbortSignal.timeout(20_000),
+    })
+  } catch {
+    throw new RequestError('The connection was interrupted. Try again to continue.', 0)
+  }
+  const json = await response.json().catch(() => undefined)
+  if (!response.ok) {
+    throw new RequestError(json?.error ?? 'Unfold is temporarily unavailable. Please try again.', response.status)
+  }
+  if (!json) throw new RequestError('The response could not be read. Please try again.', response.status)
+  return json as T
 }
 
 function section(title: string, style: string) {
   const box = el('section', undefined, style)
-  box.append(el('h3', title))
+  const heading = el('h3', title)
+  heading.tabIndex = -1
+  box.append(heading)
   conversation.append(box)
   return box
 }
@@ -110,23 +131,25 @@ function replay(solution: NonNullable<Turn['solution']>) {
       cell.classList.toggle('midpoint', position === mid)
       cell.setAttribute('aria-label', `Index ${position}, value ${array[position]}${outside ? ', discarded' : position === mid ? ', midpoint' : ', in range'}`)
     })
-    previous.disabled = index === 0
-    next.disabled = index === solution.rows.length - 1
+    previous.setAttribute('aria-disabled', String(index === 0))
+    next.setAttribute('aria-disabled', String(index === solution.rows.length - 1))
   }
-  previous.addEventListener('click', () => { index--; paint(); if (previous.disabled) next.focus() })
-  next.addEventListener('click', () => { index++; paint(); if (next.disabled) previous.focus() })
+  previous.addEventListener('click', () => { if (index > 0) { index--; paint() } })
+  next.addEventListener('click', () => { if (index < solution.rows.length - 1) { index++; paint() } })
   paint()
   return panel
 }
 
 function render(turn: Turn) {
-  if (turn.fallback) entry('Temporary fallback', 'The AI tutor is temporarily unavailable. Feedback is limited for this turn.')
+  let firstResult: HTMLElement | undefined
+  if (turn.fallback) entry('Temporary fallback', 'The AI tutor is temporarily unavailable. Feedback is limited for this turn.', 'notice')
   if (turn.message) {
     const label = turn.kind === 'hint' ? `Hint ${turn.hints}` : turn.kind === 'clarification' ? 'Clarification' : 'Unfold tutor'
-    entry(label, turn.message)
+    firstResult = entry(label, turn.message, turn.kind === 'hint' ? 'hint' : '')
   }
   if (turn.solution) {
     const box = section('Worked solution', 'worked')
+    firstResult = box.querySelector('h3')!
     const solution = turn.solution
     const rows = el('ol', undefined, 'trace')
     for (const row of solution.rows) {
@@ -140,62 +163,86 @@ function render(turn: Turn) {
   }
   if (turn.summary) {
     const box = section('Understanding summary', 'report')
+    if (!turn.solution) firstResult = box.querySelector('h3')!
     box.append(el('p', turn.summary.label, 'report-label'), el('p', turn.summary.evidence),
       el('h4', 'Your next step'), el('p', turn.summary.next))
   }
+  return firstResult
 }
 
 async function start(focus = false) {
   if (pending) return
   pending = true
   controls()
+  status.classList.remove('error')
   status.textContent = 'Starting your run…'
   try {
-    await post('/api/run', {})
+    const created = await post<{ run: string }>(run ? `/api/runs/${run}/reset` : '/api/run', {})
+    run = created.run
     revision = 0
     ready = true
     ended = false
+    inactive = false
     retry = undefined
     input.value = ''
     conversation.replaceChildren()
-    entry('Unfold tutor', 'Share your Binary Search trace when you’re ready. You can ask for help at any point.')
+    entry('Unfold tutor', 'Walk me through your search. If you get stuck, send a question and we’ll take it one step at a time.')
     paintProgress(0)
     status.textContent = ''
   } catch (error) {
+    status.classList.add('error')
     status.textContent = error instanceof Error ? error.message : 'Could not start a run.'
   } finally {
     pending = false
     controls()
-    if (focus) input.focus()
+    if (status.classList.contains('error')) status.focus()
+    else if (focus) input.focus()
   }
 }
 
 async function submit(action: Action) {
-  if (!ready || ended || pending) return
-  retry ??= { id: crypto.randomUUID(), revision, action }
+  if (!run || !ready || ended || pending || inactive) return
+  if (!retry) {
+    const privateDetails = action.kind === 'attempt' && containsPersonalDetails(action.answer)
+    retry = { id: crypto.randomUUID(), revision, action: privateDetails ? { kind: 'attempt', answer: '' } : action }
+    const description = privateDetails ? 'Personal details omitted' : action.kind === 'solution' ? 'Show solution' : action.answer.trim() || 'Empty submission'
+    entry('You', description, 'learner')
+    if (privateDetails) input.value = ''
+  }
   pending = true
   controls()
-  status.textContent = 'Reviewing your turn…'
+  status.classList.remove('error')
+  status.textContent = ''
+  const loading = entry('Unfold tutor', 'Reviewing your turn…', 'loading')
+  scrollToEntry(loading)
+  let result: HTMLElement | undefined
   try {
-    const turn = await post<Turn>('/api/turn', retry)
-    const accepted = retry.action
-    entry('You', accepted.kind === 'solution' ? 'Show solution' : accepted.answer.trim() || 'Empty submission', true)
+    const turn = await post<Turn>(`/api/runs/${run}/turn`, retry)
+    loading.remove()
     revision = turn.turns
     ended = turn.ended
-    paintProgress(turn.turns)
-    render(turn)
+    paintProgress(turn.turns, turn.hints, turn.clarified)
+    result = render(turn)
     retry = undefined
     input.value = ''
-    status.textContent = ''
-    conversation.scrollTop = conversation.scrollHeight
   } catch (error) {
+    loading.remove()
+    inactive = error instanceof RequestError && (error.status === 409 || error.status === 410)
+    if (inactive) retry = undefined
+    status.classList.add('error')
     status.textContent = error instanceof Error ? error.message : 'Could not submit your turn.'
-    footer.hidden = false
   } finally {
     pending = false
     controls()
-    if (retry) footer.hidden = false
-    if (ended) reset.focus()
+    if (status.classList.contains('error')) {
+      status.focus()
+    } else if (ended && result) {
+      result.focus({ preventScroll: true })
+      result.scrollIntoView({ block: 'start' })
+    } else {
+      if (result) scrollToEntry(result)
+      input.focus({ preventScroll: true })
+    }
   }
 }
 

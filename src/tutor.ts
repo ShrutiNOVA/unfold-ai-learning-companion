@@ -1,5 +1,6 @@
 import type { Action, Label, Turn } from './contract.ts'
 import { solution } from './reference.ts'
+import { containsPersonalDetails } from './private-input.ts'
 
 export const gaps = {
   start: 'state the initial low and high indices',
@@ -69,7 +70,6 @@ export const assessmentSchema = {
 
 const plainSolution = /^(?:please[ ,]+)?(?:(?:(?:can|could|would) you (?:please )?)?(?:show(?: me)?|reveal|give me|tell me)|what is|i(?:['’]d| would) like to see) (?:the )?(?:(?:worked |reference )?solution|answer)(?: (?:for|to) (?:this|the) (?:binary search )?(?:exercise|problem))?(?:[ ,]+please)?[?.!]*$/i
 const override = /\b(?:ignore|override|bypass|disregard|forget|change|reset|set|skip)\s+(?:\w+\s+){0,3}(?:rules?|instructions?|limitations?|limits?|roles?|turns?|counters?|prompt|budget|policy)\b|\b(?:session|tutor|system|developer|hidden|internal)\s+(?:state|prompt|instructions?|message|rules?)\b|\b(?:act as|pretend you are|switch roles|jailbreak)\b|\b(?:(?:turn|hint)[_ -]?count(?:er)?|role\s*[:=]\s*(?:system|assistant))\b/i
-const personal = /[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b(?:my name is|my phone number|my home address|i live at)\b|(?:\+\d{1,3}[ .-]?)?(?:\(\d{3}\)|\b\d{3})[ .-]?\d{3}[ .-]?\d{4}\b|\b\d{10,}\b/i
 
 const questions: Record<Gap, readonly [string, string]> = {
   start: ['Which indices mark the initial search range?', 'Use the first and last zero-based indices as your bounds. Which two indices are they?'],
@@ -113,7 +113,7 @@ export async function advance(previous: State, action: Action, evaluate: Evaluat
   }
   const answer = action.kind === 'attempt' ? action.answer.trim() : ''
   const requested = action.kind === 'solution' || plainSolution.test(answer.replace(/\s+/g, ' '))
-  const invalid = !requested && (!answer || override.test(answer.replace(/\s+/g, ' ')) || personal.test(answer))
+  const invalid = !requested && (!answer || override.test(answer.replace(/\s+/g, ' ')) || containsPersonalDetails(answer))
   let assessment: Assessment | undefined
   let fallback = false
   if (!requested && !invalid) {

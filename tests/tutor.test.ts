@@ -211,3 +211,24 @@ test('assessment rejects invalid dispositions and unrelated focus or recommendat
   assert.throws(() => validate({ ...partial, correctness: 'invalid' }))
   assert.throws(() => validate({ ...partial, correctness: 'incomplete' }))
 })
+
+test('likely personal details consume a redirect and never reach the evaluator', async () => {
+  for (const input of ['My name is Example Person. Midpoint?', 'example.person@example.com', '(415) 555-0100', 'I live at 100 Example Street.']) {
+    let calls = 0
+    const result = await advance(fresh(), attempt(input), async () => { calls++; return complete })
+    assert.equal(calls, 0)
+    assert.equal(result.turn.turns, 1)
+    assert.equal(result.turn.hints, 0)
+    assert.equal(result.turn.kind, 'redirect')
+    assert.doesNotMatch(JSON.stringify(result.turn), /Example|415/)
+  }
+})
+
+test('terminal fallback never presents an unverified skill verdict', async () => {
+  const first = await advance(fresh(), attempt(''), noModel)
+  const second = await advance(first.state, attempt(''), noModel)
+  const final = await advance(second.state, attempt('I used binary search and traced every step.'), noModel)
+  assert.equal(final.turn.summary?.label, 'Getting Started')
+  assert.match(final.turn.summary!.evidence, /could not assess/)
+  assert.equal(final.turn.solution?.index, 5)
+})
