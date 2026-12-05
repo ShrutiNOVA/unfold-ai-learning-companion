@@ -1,0 +1,4 @@
+# Optional. Production can use the server-only Workers AI binding instead.
+GROQ_API_KEY=
+# Set true only to exercise the labelled fallback locally.
+DISABLE_AI=false

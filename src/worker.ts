@@ -1,0 +1,140 @@
+import { DurableObject } from 'cloudflare:workers'
+import { advance, fresh, type State } from './tutor.ts'
+import type { Action, Turn } from './contract.ts'
+import { evaluator, type AiEnv } from './provider.ts'
+
+interface Env extends AiEnv {
+  RUNS: DurableObjectNamespace<TutorRun>
+  ASSETS: Fetcher
+}
+interface Submission { revision: number; id: string; action: Action }
+interface StoredRun {
+  state: State
+  last?: { id: string; revision: number; turn: Turn }
+}
+const expiry = 30 * 60
+const runCookie = 'unfold_run'
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const secureHeaders = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Content-Security-Policy': "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+}
+const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
+  Response.json(data, { status, headers: { ...secureHeaders, 'Cache-Control': 'no-store', ...headers } })
+const failure = (message: string, status: number) => json({ error: message }, status)
+
+async function readSubmission(request: Request): Promise<Submission | undefined> {
+  if (request.headers.get('Content-Type')?.split(';')[0].trim() !== 'application/json' || !request.body) return
+  const reader = request.body.getReader()
+  const decoder = new TextDecoder()
+  let length = 0
+  let body = ''
+  try {
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) break
+      length += value.byteLength
+      if (length > 16_384) {
+        await reader.cancel()
+        return
+      }
+      body += decoder.decode(value, { stream: true })
+    }
+    const input = JSON.parse(body + decoder.decode()) as Submission
+    if (!input || typeof input.id !== 'string' || !uuid.test(input.id) ||
+      !Number.isInteger(input.revision) || input.revision < 0 || input.revision > 3) return
+    const action = input.action
+    if (action?.kind === 'solution') return { id: input.id, revision: input.revision, action: { kind: 'solution' } }
+    if (action?.kind === 'attempt' && typeof action.answer === 'string' && action.answer.length <= 2000) {
+      return { id: input.id, revision: input.revision, action: { kind: 'attempt', answer: action.answer } }
+    }
+  } catch {
+    return
+  } finally {
+    reader.releaseLock()
+  }
+}
+
+export class TutorRun extends DurableObject<Env> {
+  private queue: Promise<unknown> = Promise.resolve()
+
+  private enqueue<T>(operation: () => Promise<T>) {
+    const job = this.queue.then(operation)
+    this.queue = job.catch(() => {})
+    return job
+  }
+
+  initialise() {
+    return this.enqueue(async () => {
+      await this.ctx.storage.put('run', { state: fresh() })
+      await this.ctx.storage.setAlarm(Date.now() + expiry * 1000)
+    })
+  }
+
+  retire() {
+    return this.enqueue(async () => {
+      await this.ctx.storage.deleteAlarm()
+      await this.ctx.storage.deleteAll()
+    })
+  }
+
+  async alarm() {
+    await this.retire()
+  }
+
+  submit(submission: Submission): Promise<{ status: number; body: Turn | { error: string } }> {
+    return this.enqueue(async () => {
+      const current = await this.ctx.storage.get<StoredRun>('run')
+      if (!current) return { status: 410, body: { error: 'This run expired. Start a new run to continue.' } }
+      if (current.last?.id === submission.id && current.last.revision === submission.revision) {
+        return { status: 200, body: current.last.turn }
+      }
+      if (submission.revision !== current.state.turns || current.state.ended) {
+        return { status: 409, body: { error: 'This run has moved on. Start a new run to continue.' } }
+      }
+      const next = await advance(current.state, submission.action, evaluator(this.env))
+      const last = { id: submission.id, revision: submission.revision, turn: next.turn }
+      await this.ctx.storage.put('run', { state: next.state, last })
+      return { status: 200, body: next.turn }
+    })
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url)
+    if (!url.pathname.startsWith('/api/')) {
+      const asset = await env.ASSETS.fetch(request)
+      const headers = new Headers(asset.headers)
+      for (const [key, value] of Object.entries(secureHeaders)) headers.set(key, value)
+      return new Response(asset.body, { status: asset.status, headers })
+    }
+    if (request.method === 'GET' && url.pathname === '/api/health') return json({ status: 'ok' })
+    if (request.method !== 'POST') return failure('Use POST for this operation.', 405)
+    if (request.headers.get('Origin') !== url.origin) return failure('This request must come from Unfold.', 403)
+    const cookie = request.headers.get('Cookie')?.split(';').map(item => item.trim())
+      .find(item => item.startsWith(runCookie + '='))?.slice(runCookie.length + 1)
+    const existing = cookie && uuid.test(cookie) ? env.RUNS.getByName(cookie) : undefined
+
+    try {
+      if (url.pathname === '/api/run') {
+        const run = crypto.randomUUID()
+        await existing?.retire()
+        await env.RUNS.getByName(run).initialise()
+        const secure = url.protocol === 'https:' ? '; Secure' : ''
+        return json({ turns: 0 }, 201, { 'Set-Cookie': `${runCookie}=${run}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${expiry}${secure}` })
+      }
+      if (url.pathname === '/api/turn') {
+        if (!existing) return failure('Start a new run before submitting.', 410)
+        const submission = await readSubmission(request)
+        if (!submission) return failure('This submission could not be read.', 400)
+        const result = await existing.submit(submission)
+        return json(result.body, result.status)
+      }
+      return failure('Unknown route.', 404)
+    } catch {
+      return failure('Unfold could not complete the request. Please try again.', 503)
+    }
+  },
+} satisfies ExportedHandler<Env>

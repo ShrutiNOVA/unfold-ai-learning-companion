@@ -1,0 +1,30 @@
+name: Verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: Verify Worker over HTTP
+        env:
+          UNFOLD_TEST_URL: http://127.0.0.1:8787
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npx wrangler dev --local --port 8787 --var DISABLE_AI:true > /tmp/unfold-worker.log 2>&1 &
+          worker_pid=$!
+          trap 'kill "$worker_pid" 2>/dev/null || true' EXIT
+          if ! curl --silent --fail --retry 15 --retry-connrefused --retry-delay 1 "$UNFOLD_TEST_URL/api/health"; then
+            cat /tmp/unfold-worker.log
+            exit 1
+          fi
+          npm run test:http

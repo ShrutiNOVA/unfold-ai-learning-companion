@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "unfold-ai-learning-companion",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-05",
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "durable_objects": { "bindings": [{ "name": "RUNS", "class_name": "TutorRun" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TutorRun"] }],
+  "ai": { "binding": "AI" },
+  "observability": { "enabled": false }
+}
