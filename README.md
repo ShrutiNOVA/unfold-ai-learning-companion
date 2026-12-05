@@ -24,7 +24,7 @@ The HTTP suite expects a running app and exercises the actual Worker API with an
 
 ## How it works
 
-TypeScript and Vite render the workspace. The Cloudflare Worker serves it and a same-origin API. A Durable Object serializes each run, deduplicates the latest submission and clears state on reset or after 30 minutes.
+TypeScript and Vite render the workspace. The Cloudflare Worker serves it and a same-origin API. A Durable Object serializes each independently scoped browser run, deduplicates a retried submission and clears state on reset or after 30 minutes.
 
 The model prompt contains the official card, reference answer, scoring rubric and misconception definitions. Learner text is supplied separately as untrusted data. Validated JSON identifies correctness, evidence, gaps and a proposed hint and next action. The Worker builds responses from bounded card-grounded language and exclusively controls state transitions.
 
@@ -36,11 +36,11 @@ Each submission spends one of three turns. A correct answer finishes immediately
 2. Run `npm run deploy`. The account-scoped Workers AI binding handles generation. To use Groq instead, set its key with `npx wrangler secret put GROQ_API_KEY` using a free Groq project.
 3. Open the printed HTTPS URL in a new browser context. Check a correct trace, a misconception-specific hint and an explicit reveal. Confirm that the fallback label does not appear when the live provider is available.
 
-Do not paste credentials into chat or commit local environment files. See the [official traceability matrix](docs/REQUIREMENTS.md), [AI specification](docs/AI_SPEC.md) and [QA report](docs/QA_REPORT.md). [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) · [Groq rate limits](https://console.groq.com/docs/rate-limits)
+Do not paste credentials into chat or commit local environment files. See the [official traceability matrix](docs/REQUIREMENT_MATRIX.md), [AI specification](docs/AI_SPEC.md), [test report](docs/TEST_REPORT.md) and [evaluation guide](docs/EVALUATION_GUIDE.md). [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) · [Groq rate limits](https://console.groq.com/docs/rate-limits)
 
 ## Known limitations
 
-Generative assessment can misclassify ambiguous prose. Guidance uses model-selected components from a constrained vocabulary to protect prompt and solution access. The temporary fallback recognizes fewer variants of a complete trace. Sessions expire after 30 minutes and reset when the page reloads. The app is English-only and has no code execution.
+Generative assessment can misclassify ambiguous prose. Guidance uses model-selected components from a constrained vocabulary to protect prompt and solution access. The temporary fallback provides limited guidance and does not certify complete understanding. Sessions expire after 30 minutes and reset when the page reloads. The app is English-only and has no code execution.
 
 ## Submission description
 

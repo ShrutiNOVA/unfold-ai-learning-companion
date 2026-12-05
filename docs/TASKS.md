@@ -5,6 +5,7 @@
 - [x] Build the fixed exercise, authoritative tutor, assessment and reset.
 - [x] Run deterministic tutor and HTTP integration tests.
 - [x] Check the desktop and mobile browser workspace.
-- [ ] Authenticate a free Cloudflare account, deploy, verify live AI and complete an anonymous production run.
+- [x] Audit the tutor, fallback, privacy, tab isolation, mobile and accessible feedback.
+- [ ] Participant deploys to a free Cloudflare account and verifies the live model and anonymous demo.
 - [ ] Confirm CI and compare the local and public Git hashes after final changes.
 - [ ] Verify judge links before the participant submits.
