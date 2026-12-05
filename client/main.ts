@@ -66,7 +66,10 @@ async function start(focus = false) {
   status.classList.remove('error')
   status.textContent = 'Starting your run…'
   try {
-    const created = await post<{ run: string }>(run ? `/api/runs/${run}/reset` : '/api/run', {})
+    const created = await post<{ run: string }>(run ? `/api/runs/${run}/reset` : '/api/run', {}).catch(error => {
+      if (run && error instanceof RequestError && error.status === 410) return post<{ run: string }>('/api/run', {})
+      throw error
+    })
     run = created.run
     revision = 0
     ready = true

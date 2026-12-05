@@ -122,3 +122,43 @@ test('reported complete trace ends on the first HTTP turn with zero hints', asyn
   assert.equal(turn.solution, undefined)
   assert.equal((await submit(run, payload(1))).status, 409)
 })
+
+test('a reused request ID cannot replay a different action', async () => {
+  const run = await start()
+  const first = payload(0)
+  assert.equal((await submit(run, first)).status, 200)
+  const changed = await submit(run, { ...first, action: { kind: 'solution' } })
+  assert.equal(changed.status, 409)
+  assert.equal((await changed.json() as Turn).solution, undefined)
+  const exact = await submit(run, first)
+  assert.equal(exact.status, 200)
+  assert.equal((await exact.json() as Turn).turns, 1)
+})
+
+test('reset requires an active matching run and concurrent reset takes effect once', async () => {
+  const run = await start()
+  const unrelated = await start()
+  const path = `/api/runs/${run.run}/reset`
+  assert.equal((await post(path, {}, unrelated.cookie)).status, 410)
+  const responses = await Promise.all([post(path, {}, run.cookie), post(path, {}, run.cookie)])
+  assert.deepEqual(responses.map(response => response.status).sort(), [201, 410])
+  const replacement = responses.find(response => response.status === 201)!
+  const { run: replacementId } = await replacement.json() as { run: string }
+  const cookie = replacement.headers.getSetCookie()[0].split(';')[0]
+  assert.equal((await submit(run, payload(0))).status, 410)
+  const next = await submit({ run: replacementId, cookie }, payload(0))
+  assert.equal((await next.json() as Turn).turns, 1)
+})
+
+test('rapid identical burst returns one logical response and never advances twice', async () => {
+  const run = await start()
+  const first = payload(0, { kind: 'attempt', answer: 'I check the elements one by one.' })
+  const responses = await Promise.all(Array.from({ length: 8 }, () => submit(run, first)))
+  assert.ok(responses.every(response => response.status === 200))
+  const turns = await Promise.all(responses.map(response => response.json() as Promise<Turn>))
+  assert.ok(turns.every(turn => JSON.stringify(turn) === JSON.stringify(turns[0])))
+  assert.equal(turns[0].turns, 1)
+  assert.equal(turns[0].hints, 1)
+  const next = await submit(run, payload(1))
+  assert.equal((await next.json() as Turn).turns, 2)
+})

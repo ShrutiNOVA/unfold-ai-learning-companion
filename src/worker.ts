@@ -10,8 +10,12 @@ interface Env extends AiEnv {
 interface Submission { revision: number; id: string; action: Action }
 interface StoredRun {
   state: State
-  last?: { id: string; revision: number; turn: Turn }
+  expiresAt?: number
+  last?: { id: string; revision: number; fingerprint?: string; turn: Turn }
 }
+type RunResponse = { status: number; body: Turn | { error: string } }
+const expired: RunResponse = { status: 410, body: { error: 'This run expired. Start a new run to continue.' } }
+const conflict: RunResponse = { status: 409, body: { error: 'This run has moved on. Start a new run to continue.' } }
 const expiry = 30 * 60
 const runCookie = 'unfold_run'
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -58,6 +62,7 @@ async function readSubmission(request: Request): Promise<Submission | undefined>
 
 export class TutorRun extends DurableObject<Env> {
   private queue: Promise<unknown> = Promise.resolve()
+  private active?: { submission: Submission; response: Promise<RunResponse> }
 
   private enqueue<T>(operation: () => Promise<T>) {
     const job = this.queue.then(operation)
@@ -67,38 +72,73 @@ export class TutorRun extends DurableObject<Env> {
 
   initialise() {
     return this.enqueue(async () => {
-      await this.ctx.storage.put('run', { state: fresh() })
-      await this.ctx.storage.setAlarm(Date.now() + expiry * 1000)
+      const expiresAt = Date.now() + expiry * 1000
+      await this.ctx.storage.put('run', { state: fresh(), expiresAt })
+      await this.ctx.storage.setAlarm(expiresAt)
     })
+  }
+
+  private async clearRun() {
+    await this.ctx.storage.deleteAll()
+    await this.ctx.storage.deleteAlarm()
   }
 
   retire() {
     return this.enqueue(async () => {
-      await this.ctx.storage.deleteAlarm()
-      await this.ctx.storage.deleteAll()
+      const current = await this.readRun()
+      if (!current) return false
+      await this.clearRun()
+      return true
     })
+  }
+
+  private async readRun() {
+    const current = await this.ctx.storage.get<StoredRun>('run')
+    if (!current) return
+    const expiresAt = current.expiresAt ?? await this.ctx.storage.getAlarm()
+    if (expiresAt === null || expiresAt <= Date.now()) {
+      await this.clearRun()
+      return
+    }
+    return current
   }
 
   async alarm() {
-    await this.retire()
+    await this.enqueue(() => this.clearRun())
   }
 
-  submit(submission: Submission): Promise<{ status: number; body: Turn | { error: string } }> {
-    return this.enqueue(async () => {
-      const current = await this.ctx.storage.get<StoredRun>('run')
-      if (!current) return { status: 410, body: { error: 'This run expired. Start a new run to continue.' } }
-      if (current.last?.id === submission.id && current.last.revision === submission.revision) {
-        return { status: 200, body: current.last.turn }
+  submit(submission: Submission): Promise<RunResponse> {
+    const { action, id, revision } = submission
+    if (this.active) {
+      const pending = this.active.submission
+      const sameAction = pending.action.kind === action.kind &&
+        (action.kind === 'solution' || (pending.action.kind === 'attempt' && pending.action.answer === action.answer))
+      return id === pending.id && revision === pending.revision && sameAction
+        ? this.active.response
+        : Promise.resolve({ status: 409, body: { error: 'Another turn is being reviewed for this run.' } })
+    }
+    const response = this.enqueue(async () => {
+      const current = await this.readRun()
+      if (!current) return expired
+      // Store a per-run digest for retry identity without retaining the raw message.
+      const content = JSON.stringify([this.ctx.id.toString(), action])
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(content))
+      const fingerprint = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+      if (current.last?.id === id) {
+        return current.last.revision === revision && current.last.fingerprint === fingerprint
+          ? { status: 200, body: current.last.turn }
+          : conflict
       }
-      if (submission.revision !== current.state.turns || current.state.ended) {
-        return { status: 409, body: { error: 'This run has moved on. Start a new run to continue.' } }
-      }
-      const next = await advance(current.state, submission.action, evaluator(this.env))
-      const last = { id: submission.id, revision: submission.revision, turn: next.turn }
-      await this.ctx.storage.put('run', { state: next.state, last })
+      if (revision !== current.state.turns || current.state.ended) return conflict
+      const next = await advance(current.state, action, evaluator(this.env))
+      const last = { id, revision, fingerprint, turn: next.turn }
+      await this.ctx.storage.put('run', { ...current, state: next.state, last })
       return { status: 200, body: next.turn }
-    })
+    }).finally(() => { this.active = undefined })
+    this.active = { submission, response }
+    return response
   }
+
 }
 
 export default {
@@ -125,15 +165,13 @@ export default {
 
     try {
       if (url.pathname === '/api/run' || route?.[2] === 'reset') {
+        if (route && (!existing || !await existing.retire())) return json(expired.body, expired.status)
         const run = crypto.randomUUID()
         const secret = crypto.randomUUID()
         await env.RUNS.getByName(`${run}:${secret}`).initialise()
         const response = json({ run, turns: 0 }, 201)
         response.headers.append('Set-Cookie', cookieFor(run, secret, expiry))
-        if (route) {
-          await existing?.retire()
-          response.headers.append('Set-Cookie', cookieFor(route[1], '', 0))
-        }
+        if (route) response.headers.append('Set-Cookie', cookieFor(route[1], '', 0))
         return response
       }
       if (route?.[2] === 'turn') {

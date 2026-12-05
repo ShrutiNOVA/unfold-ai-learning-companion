@@ -47,3 +47,7 @@ The baseline is commit `9f59cd0`. Captured the original workspace at 1440, 1280,
 The first visual pass left too much space between the opening message and the composer. Reduced the tutor minimum height and prompt length, then remeasured controls at all widths. Strengthened the input edge after checking boundary contrast. The browser pass used the local fallback and a deliberately injected proxy error. The CSS reduced-motion rule was source-checked. Genuine provider and deployment verification remain pending.
 
 Production build, 52 local tutor/provider/fallback cases and seven HTTP checks passed. The tutoring engine, provider adapter and original regression tests are unchanged.
+
+## Phase 3 session integrity
+
+New HTTP tests reproduced two high-severity reliability defects. Reusing a committed idempotency key with a different action returned the original response, and multiple resets against one old run each created a replacement. The Worker now checks the action fingerprint, coalesces identical in-flight attempts, rejects competing attempts, serializes retirement, and checks the expiry timestamp when reading a run. The browser can start fresh after an expired reset. Ten local HTTP checks passed after the fixes.
