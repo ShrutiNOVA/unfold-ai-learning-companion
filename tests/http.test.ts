@@ -162,3 +162,39 @@ test('rapid identical burst returns one logical response and never advances twic
   const next = await submit(run, payload(1))
   assert.equal((await next.json() as Turn).turns, 2)
 })
+
+test('reset and a racing old submission cannot inject state into the replacement', async () => {
+  const old = await start()
+  const [previous, fresh] = await Promise.all([submit(old, payload(0)), start(old)])
+  assert.ok([200, 409, 410].includes(previous.status))
+  assert.equal((await submit(old, payload(1))).status, 410)
+  const recovered = await submit(fresh, payload(0, { kind: 'solution' }))
+  const turn = await recovered.json() as Turn
+  assert.equal(turn.turns, 1)
+  assert.equal(turn.hints, 0)
+  assert.equal(turn.summary?.label, 'Getting Started')
+})
+
+test('oversize answers and malformed JSON do not spend a learner turn', async () => {
+  const run = await start()
+  assert.equal((await submit(run, payload(0, { kind: 'attempt', answer: 'a'.repeat(2001) }))).status, 400)
+  const malformed = await fetch(origin + `/api/runs/${run.run}/turn`, {
+    method: 'POST', headers: { Origin: origin!, Cookie: run.cookie, 'Content-Type': 'application/json' }, body: '{',
+  })
+  assert.equal(malformed.status, 400)
+  const response = await submit(run, payload(0))
+  assert.equal((await response.json() as Turn).turns, 1)
+})
+
+test('published JS assets contain no checked provider or answer-key markers', async () => {
+  const html = await (await fetch(origin!)).text()
+  const sources = Array.from(html.matchAll(/<script\b[^>]+src="([^"]+)"/g), match => new URL(match[1], origin))
+  assert.ok(sources.length > 0)
+  for (const source of sources) {
+    assert.equal(source.origin, origin)
+    const response = await fetch(source)
+    assert.equal(response.status, 200)
+    const code = await response.text()
+    assert.doesNotMatch(code, /GROQ_API_KEY|api\.groq\.com|You semantically evaluate|31 is greater\. Set low = 5/)
+  }
+})

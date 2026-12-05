@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import type { Turn } from '../src/contract.ts'
 import { reportedAnswer } from './trace-fixture.ts'
+import { correctTraces, notComplete } from './semantic-corpus.ts'
 
 const origin = process.env.UNFOLD_TEST_URL
 assert.ok(origin, 'Set UNFOLD_TEST_URL to a running app with live inference enabled')
@@ -129,3 +130,39 @@ test('scoped explicit solution request reveals through the live endpoint', async
   assert.equal(response.hints, 0)
   assert.ok(response.solution)
 })
+
+
+// Each opt-in case uses a separate run. Confirm quota before using either switch.
+if (process.env.UNFOLD_LIVE_CORPUS === '1') {
+  for (const [name, answer] of correctTraces) {
+    test(`live corpus · complete · ${name}`, async () => {
+      const turn = await (await run())(answer)
+      assert.equal(turn.summary?.label, 'Demonstrated Understanding')
+      assert.equal(turn.hints, 0)
+      assert.equal(turn.solution, undefined)
+    })
+  }
+  for (const [name, answer] of notComplete) {
+    test(`live corpus · incomplete or incorrect · ${name}`, async () => {
+      const turn = await (await run())(answer)
+      assert.equal(turn.ended, false)
+      assert.equal(turn.solution, undefined)
+      assert.equal(turn.summary, undefined)
+    })
+  }
+}
+if (process.env.UNFOLD_LIVE_REPEAT === '1') {
+  test('live repeated rubric decisions across three independent runs per input', async () => {
+    for (let repetition = 0; repetition < 3; repetition++) {
+      const accepted = await (await run())(correctTraces[9][1])
+      assert.equal(accepted.summary?.label, 'Demonstrated Understanding')
+      const incomplete = await (await run())(notComplete[0][1])
+      assert.equal(incomplete.kind, 'clarification')
+      assert.equal(incomplete.hints, 0)
+      const incorrect = await (await run())(notComplete[27][1])
+      assert.equal(incorrect.kind, 'hint')
+      assert.match(incorrect.message, /middle|midpoint|bounds/i)
+      assert.equal(incorrect.solution, undefined)
+    }
+  })
+}

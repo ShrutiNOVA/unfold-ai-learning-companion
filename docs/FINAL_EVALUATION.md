@@ -14,3 +14,7 @@ Evidence-led self-assessment using the eight judging categories on official page
 | Documentation and Clarity | README, official traceability, architecture, AI spec, tests and evaluation guide. | Add the final public demo URL after the participant verifies it. |
 
 See [requirement coverage](REQUIREMENT_MATRIX.md), [test evidence](TEST_REPORT.md) and the [demonstration checklist](EVALUATION_GUIDE.md).
+
+## Phase 3 update
+
+Local regression coverage, concurrency, retries and performance were exercised against the existing redesigned workspace. The premature-termination grading defect and two session integrity defects were fixed. The [test report](TEST_REPORT.md) separates browser, HTTP, deterministic, mocked and genuine-provider evidence. Production readiness still depends on genuine provider results and an anonymous public demonstration.

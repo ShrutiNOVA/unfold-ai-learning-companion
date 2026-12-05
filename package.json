@@ -10,9 +10,10 @@
     "dev": "npm run build && wrangler dev --local --port 8787",
     "build": "npm run lint && vite build",
     "lint": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
-    "test": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tests/tutor.test.ts tests/provider.test.ts tests/fallback.test.ts",
+    "test": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tests/tutor.test.ts tests/provider.test.ts tests/fallback.test.ts tests/semantic.test.ts tests/scenarios.test.ts tests/security.test.ts",
     "deploy": "npm run build && wrangler deploy",
     "test:http": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tests/http.test.ts",
+    "test:load": "node scripts/qa-load.mjs",
     "test:live": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tests/live.test.ts"
   },
   "devDependencies": {

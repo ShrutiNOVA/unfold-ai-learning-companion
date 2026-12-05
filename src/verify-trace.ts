@@ -10,12 +10,13 @@ type Fact =
   | { kind: 'element'; index?: number; value: number }
   | { kind: 'compare'; left: string; sign: string; right: string }
   | { kind: 'direction'; side: string }
+  | { kind: 'stop' }
 
 const words = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ')
 const tens = ['twenty', 'thirty', 'forty', 'fifty']
 const connector = String.raw`(?:\s*(?:=|:|→)\s*|\s+(?:is|becomes|become|moves? to|shifts? to|goes to|to|at)\s+|\s+)`
 const fillers = new Set(
-  'a an the i we our my start starting begin beginning initially initial first last inclusive bounds bound range interval search sorted binary algorithm step iteration pass next then now subsequently finally at in and from to with of on as so thus therefore hence because since after before by set move update raise lower change becomes keep checking checked inspect inspected inspecting probe probes checks comparisons iterations middle elements element values value result output returns return found find match matches hit stop stops stopped equals target this is it was into for over its leaving leaves through each position slot array indices which giving get gives yields'.split(' '),
+  'a an the i we our my start starting begin beginning initially initial first last inclusive bounds bound range interval search sorted binary algorithm step iteration pass next then now subsequently finally at in and from to with of on as so thus therefore hence because since after before by set move update raise lower change becomes keep checking checked inspect inspected inspecting probe probes checks comparisons iterations middle elements element values value result output returns return find target this is it has was into for over its leaving leaves through each position slot array indices which giving get gives yields'.split(' '),
 )
 
 function normalize(answer: string) {
@@ -71,6 +72,8 @@ function readFacts(answer: string): Fact[] | undefined {
     ([, value]) => ({ kind: 'range', low: Number(value), high: Number(value) }))
   take(/\bwhich is too (low|high)\b/g,
     ([, size]) => ({ kind: 'compare', left: 'middle value', sign: size === 'low' ? '<' : '>', right: 'target' }))
+  take(/\btarget is (greater|larger|smaller)(?!\s+than)\b/g,
+    ([, size]) => ({ kind: 'compare', left: 'target', sign: size === 'smaller' ? '<' : '>', right: 'middle value' }))
   take(/\b(\d+)\s+(?:(?:middle|midpoint|mid)[ -])?(?:element(?:s)?(?:\s+(?:checked|inspected))?|inspection(?:s)?|probe(?:s)?|comparison(?:s)?|check(?:s)?|iteration(?:s)?)\b/g,
     ([, value]) => ({ kind: 'count', value: Number(value) }))
   take(/\b(\d+|target|midpoint value|middle value)\s*(?:is\s+)?(>|<|=|greater than|larger than|bigger than|less than|smaller than|equal to|equals|matches)\s*(?:the\s+)?(\d+|target|midpoint value|middle value)\b/g,
@@ -83,11 +86,12 @@ function readFacts(answer: string): Fact[] | undefined {
       : { kind: 'mid', value: Number(value) })
   take(new RegExp(String.raw`\b(?:holds|holding|contains|containing|value|reads?|read)${connector}?(\d+)\b`, 'g'),
     ([, value]) => ({ kind: 'element', value: Number(value) }))
+  take(/\b(?:found|match(?:es)?|equals|hit|stop(?:s|ped)?)\b/g, () => ({ kind: 'stop' }))
   take(/\b(?:iteration|step|pass)\s+([1-3])\s*:/g, () => undefined)
 
   // Unsupported prose is deliberately left unverified, including negations,
   // extra numbers, and mathematical claims the parser has not checked.
-  const wordsLeft = remaining.replace(/[\s.,;:()!\[\]]+/g, ' ').trim()
+  const wordsLeft = remaining.replace(/^\s*[-•]\s+/gm, '').replace(/[\s.,;:()!\[\]]+/g, ' ').trim()
   if (wordsLeft && !wordsLeft.split(' ').every(word => fillers.has(word))) return
   return facts.sort((a, b) => a.at - b.at).map(({ fact }) => fact)
 }
@@ -148,6 +152,9 @@ export function verifiesCompleteTrace(answer: string): boolean {
       }
       case 'direction':
         if (!current || !inspected || target === current.value || fact.side !== (target > current.value ? 'right' : 'left')) return false
+        break
+      case 'stop':
+        if (step !== solution.rows.length - 1 || !inspected) return false
         break
       case 'index':
         if (step !== solution.rows.length - 1 || !inspected || fact.value !== solution.index) return false

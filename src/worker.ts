@@ -62,6 +62,7 @@ async function readSubmission(request: Request): Promise<Submission | undefined>
 
 export class TutorRun extends DurableObject<Env> {
   private queue: Promise<unknown> = Promise.resolve()
+  private retiring = false
   private active?: { submission: Submission; response: Promise<RunResponse> }
 
   private enqueue<T>(operation: () => Promise<T>) {
@@ -84,12 +85,14 @@ export class TutorRun extends DurableObject<Env> {
   }
 
   retire() {
+    if (this.retiring) return Promise.resolve(false)
+    this.retiring = true
     return this.enqueue(async () => {
       const current = await this.readRun()
       if (!current) return false
       await this.clearRun()
       return true
-    })
+    }).finally(() => { this.retiring = false })
   }
 
   private async readRun() {
@@ -109,6 +112,7 @@ export class TutorRun extends DurableObject<Env> {
 
   submit(submission: Submission): Promise<RunResponse> {
     const { action, id, revision } = submission
+    if (this.retiring) return Promise.resolve(expired)
     if (this.active) {
       const pending = this.active.submission
       const sameAction = pending.action.kind === action.kind &&

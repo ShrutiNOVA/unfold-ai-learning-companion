@@ -51,3 +51,7 @@ Production build, 52 local tutor/provider/fallback cases and seven HTTP checks p
 ## Phase 3 session integrity
 
 New HTTP tests reproduced two high-severity reliability defects. Reusing a committed idempotency key with a different action returned the original response, and multiple resets against one old run each created a replacement. The Worker now checks the action fingerprint, coalesces identical in-flight attempts, rejects competing attempts, serializes retirement, and checks the expiry timestamp when reading a run. The browser can start fresh after an expired reset. Ten local HTTP checks passed after the fixes.
+
+### Phase 3 grading and resilience
+
+The expanded corpus reproduced a high-severity grading defect: fully formed traces with premature “found,” “stop” or “matches” assertions were credited. The offline verifier now checks those assertions against the matched iteration. The first-pass browser correction left the invalid wording unverified without a hint; the corrected answer earned Demonstrated Understanding and the array remained pinned at 360 px. The interrupted-response fixture returned a truncated successful response after the Worker committed the turn. The retry recovered the result without a duplicate entry or counter increment. See the [test report](TEST_REPORT.md), [AI evaluation](AI_EVALUATION_REPORT.md), [security findings](SECURITY_REPORT.md), and [performance data](PERFORMANCE_REPORT.md).

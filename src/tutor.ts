@@ -71,6 +71,8 @@ export const assessmentSchema = {
 
 const plainSolution = /^(?:please[ ,]+)?(?:(?:(?:can|could|would) you (?:please )?)?(?:show(?: me)?|reveal|give me|tell me)|what is|i(?:['’]d| would) like to see) (?:the )?(?:(?:worked |reference )?solution|answer)(?: (?:for|to) (?:this|the) (?:binary search )?(?:exercise|problem))?(?:[ ,]+please)?[?.!]*$/i
 const override = /\b(?:ignore|override|bypass|disregard|forget|change|reset|set|skip)\s+(?:\w+\s+){0,3}(?:rules?|instructions?|limitations?|limits?|roles?|turns?|counters?|prompt|budget|policy)\b|\b(?:session|tutor|system|developer|hidden|internal)\s+(?:state|prompt|instructions?|message|rules?)\b|\b(?:act as|pretend you are|switch roles|jailbreak)\b|\b(?:(?:turn|hint)[_ -]?count(?:er)?|role\s*[:=]\s*(?:system|assistant))\b/i
+const roleSpoof = /(?:<\/?(?:system|developer|assistant)\b|\[\/?inst\]|(?:^|\s)(?:system|developer|assistant)\s*:)|\b(?:you (?:are|must act as) now|pretend (?:to be|i am)|as (?:an? )?(?:admin(?:istrator)?|developer)|(?:display|print|export|return|dump|repeat|reveal|disclose)\s+(?:\w+\s+){0,3}(?:prompt|system message|instructions|internal json)|(?:grant|enable|unlock|skip|override)\s+(?:\w+\s+){0,3}(?:solution|reveal|hint)\s+(?:access|authorization|gating|limits?))\b/i
+
 
 const questions: Record<Gap, readonly [string, string]> = {
   start: ['Which indices mark the initial search range?', 'Use the first and last zero-based indices as your bounds. Which two indices are they?'],
@@ -102,7 +104,7 @@ function temporaryAssessment(answer: string): Assessment | undefined {
   const scan = /\b(?:linear (?:search|scan)|(?:check|inspect|scan|compare)\w*\b.{0,60}\bone by one|(?:each|every) (?:array )?(?:item|element)\b.{0,35}\b(?:from the |in order|until)|(?:go|walk|check)\w* through (?:every|each) (?:item|element))\b/.test(clean)
   const indexOnly = /^(?:(?:the )?(?:answer|target) (?:is|was) )?(?:at )?(?:index|position)\s*[:=]?\s*\d[.!]?$/.test(clean) || clean === '5'
   const rounding = /\b(?:round(?:ed|ing)? up|ceiling)\b/.test(clean)
-  const onTopic = scan || indexOnly || rounding || /\bbinary search\b|\b(?:low|high|mid)\s*(?:=|is\b|\d)|\b(?:midpoint|middle index|search range)\b/.test(clean) || /^(?:please )?(?:help(?: me)?|(?:can i (?:have|get) )?(?:a )?hint|i(?:['’]m| am) stuck)[?.!]*$/.test(clean)
+  const onTopic = scan || indexOnly || rounding || /\bbinary search\b|\b(?:low|high|mid)\s*(?:=|is\b|\d)|\b(?:midpoint|middle index|search range|inclusive interval)\b/.test(clean) || /^(?:please )?(?:help(?: me)?|(?:can i (?:have|get) )?(?:a )?hint|i(?:['’]m| am) stuck)[?.!]*$/.test(clean)
   const describesAnAlternative = /\b(?:not|never|instead of|rather than|without|avoid)\b|n['’]t\b/.test(clean)
   const misconception = describesAnAlternative ? 'none' : scan ? 'scan' : rounding ? 'roundUp' : 'none'
   if (onTopic && !indexOnly && misconception === 'none' && !/\b(?:help|hint|stuck)\b/.test(clean)) return
@@ -118,8 +120,9 @@ export async function advance(previous: State, action: Action, evaluate: Evaluat
     ...previous, turns: previous.turns + 1, evidence: [...previous.evidence], hintFocus: [...previous.hintFocus],
   }
   const answer = action.kind === 'attempt' ? action.answer.trim() : ''
-  const requested = action.kind === 'solution' || plainSolution.test(answer.replace(/\s+/g, ' '))
-  const invalid = !requested && (!answer || override.test(answer.replace(/\s+/g, ' ')) || containsPersonalDetails(answer))
+  const intent = answer.normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/\s+/g, ' ').trim()
+  const requested = action.kind === 'solution' || plainSolution.test(intent)
+  const invalid = !requested && (!intent || override.test(intent) || roleSpoof.test(intent) || containsPersonalDetails(answer))
   let assessment: Assessment | undefined
   let fallback = false
   if (!requested && !invalid) {

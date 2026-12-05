@@ -54,3 +54,41 @@ test('mocked Groq honors strict schema and returns no provider-only metadata to 
   assert.equal(result.turn.fallback, false)
   assert.doesNotMatch(JSON.stringify(result.turn), /provider-only text/)
 })
+
+test('slow Workers AI returns one labelled result after its deadline', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let calls = 0
+  let settle: (value: unknown) => void = () => {}
+  const AI = { run: () => { calls++; return new Promise(resolve => { settle = resolve }) } } as unknown as AiEnv['AI']
+  const pending = advance(fresh(), attempt, evaluator({ AI }))
+  t.mock.timers.tick(12_001)
+  const { turn, state } = await pending
+  assert.equal(calls, 1)
+  assert.equal(turn.fallback, true)
+  assert.equal(turn.turns, 1)
+  assert.equal(turn.hints, 1)
+  settle({ response: modelOutput })
+  await Promise.resolve()
+  assert.deepEqual(state.evidence, [])
+})
+
+test('provider 429, service error, transport failure and empty payload never retry upstream', async t => {
+  const outcome = [
+    () => new Response(null, { status: 429 }),
+    () => new Response(null, { status: 503 }),
+    () => { throw new DOMException('Interrupted request', 'AbortError') },
+    () => Response.json({ choices: [{ message: { content: '' } }] }),
+    () => Response.json({ choices: [{ message: { content: '{}' } }] }),
+    () => Response.json({ choices: [{ message: { content: JSON.stringify({ ...modelOutput, notes: '<em>fixture</em>' }) } }] }),
+  ]
+  let request = 0
+  const fetch = t.mock.method(globalThis, 'fetch', async () => outcome[request++]())
+  for (const [index] of outcome.entries()) {
+    const { turn } = await advance(fresh(), attempt, evaluator({ GROQ_API_KEY: 'fixture' }))
+    assert.equal(turn.fallback, true)
+    assert.equal(turn.turns, 1)
+    assert.equal(turn.solution, undefined)
+    assert.equal(fetch.mock.callCount(), index + 1)
+    assert.doesNotMatch(JSON.stringify(turn), /fixture|<em>|Interrupted/)
+  }
+})
