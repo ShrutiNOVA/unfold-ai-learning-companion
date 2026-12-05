@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import type { Action, Turn } from '../src/contract.ts'
+import { reportedAnswer } from './trace-fixture.ts'
 
 const origin = process.env.UNFOLD_TEST_URL
 assert.ok(origin, 'Set UNFOLD_TEST_URL to a running Unfold URL')
@@ -106,4 +107,18 @@ test('public HTML sets browser security headers and exposes no worked solution',
   const html = await response.text()
   assert.match(html, /Target <strong>31/)
   assert.doesNotMatch(html, /Found at index 5|31 is greater\. Set low = 5/)
+})
+
+
+test('reported complete trace ends on the first HTTP turn with zero hints', async () => {
+  const run = await start()
+  const response = await submit(run, payload(0, { kind: 'attempt', answer: reportedAnswer }))
+  assert.equal(response.status, 200)
+  const turn = await response.json() as Turn
+  assert.equal(turn.turns, 1)
+  assert.equal(turn.hints, 0)
+  assert.equal(turn.ended, true)
+  assert.equal(turn.summary?.label, 'Demonstrated Understanding')
+  assert.equal(turn.solution, undefined)
+  assert.equal((await submit(run, payload(1))).status, 409)
 })

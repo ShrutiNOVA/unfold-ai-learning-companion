@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import type { Turn } from '../src/contract.ts'
+import { reportedAnswer } from './trace-fixture.ts'
 
 const origin = process.env.UNFOLD_TEST_URL
 assert.ok(origin, 'Set UNFOLD_TEST_URL to a running app with live inference enabled')
@@ -30,7 +31,7 @@ const correct = 'low = 0, high = 8. Mid = 4 has 23, so low = 5. Mid = 6 has 38, 
 const alternate = 'I start with the inclusive interval [0,8]. Slot four holds twenty-three, which is too low, leaving slots five through eight. Slot six contains thirty-eight, which is too high, leaving only slot five. Its value is thirty-one, so I stop with zero-based position five after three probes.'
 
 test('live evaluator accepts the official trace and equivalent prose', async () => {
-  for (const answer of [correct, alternate]) {
+  for (const answer of [correct, alternate, reportedAnswer]) {
     const submit = await run()
     const turn = await submit(answer)
     assert.equal(turn.summary?.label, 'Demonstrated Understanding')

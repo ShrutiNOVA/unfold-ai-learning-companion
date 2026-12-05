@@ -1,0 +1,1 @@
+export const reportedAnswer = 'Initially low = 0 and high = 8. Mid = floor((0+8)/2) = 4, and array[4] = 23. Since 31 > 23, low becomes 5. Next mid = 6, and array[6] = 38. Since 31 < 38, high becomes 5. Now low = 5 and high = 5, so mid = 5, and array[5] = 31. The target is found at index 5 after inspecting 3 middle elements.'

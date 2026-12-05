@@ -40,7 +40,7 @@ Do not paste credentials into chat or commit local environment files. See the [o
 
 ## Known limitations
 
-Generative assessment can misclassify ambiguous prose. Guidance uses model-selected components from a constrained vocabulary to protect prompt and solution access. The temporary fallback provides limited guidance and does not certify complete understanding. Sessions expire after 30 minutes and reset when the page reloads. The app is English-only and has no code execution.
+Generative assessment can misclassify ambiguous prose. Guidance uses model-selected components from a constrained vocabulary to protect prompt and solution access. The temporary fallback verifies complete traces in supported formats and reports other wording as unverified. Sessions expire after 30 minutes and reset when the page reloads. The app is English-only and has no code execution.
 
 ## Submission description
 

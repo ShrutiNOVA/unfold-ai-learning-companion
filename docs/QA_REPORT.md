@@ -1,11 +1,21 @@
 # QA report
 
+## Critical trace rejection follow-up
+
+The exact report was reproduced on the local Worker. Inference entered the labelled fallback, whose previous dispositions had no correct outcome. It classified the complete in-scope trace as incorrect and emitted Hint 1. The local app runs with Wrangler `--local`, which disables remote bindings. No project-local provider secret file was present and Wrangler was signed out. This explains the local fallback. Production inference availability was not verified.
+
+The server now parses supported trace forms and checks each bound, midpoint, inspected value, recognized comparison, final index and count against the official reference. Full verification finishes immediately under the normal state rules. Unsupported wording is reported as unverified. Existing authenticated-provider routing runs first.
+
+Verified the original input plus 11 equivalent correct forms, 14 negative cases, a neutral uncertainty path, and mocked primary-provider precedence. The original input independently passed the browser and HTTP flows with one turn, zero hints, Demonstrated Understanding, supporting evidence, one next step and Start New Run. The fallback notice remained visible.
+
+## Phase 2 baseline
+
 Phase 2 compared the browser workspace against commit `e4ea3a1`, reviewed all 13 official pages, and used independent AI, functional/security, and UI reviews.
 
 | Severity | Confirmed finding | Resolution and evidence |
 |---|---|---|
 | Critical | No critical issue was confirmed in the local and mocked paths audited. | The live deployment and provider remain unverified. |
-| High | The unavailable-provider heuristic could credit a contradictory trace as complete and reward numeric off-topic text with a hint. | Fallback now provides limited guidance without awarding mastery or adding verified rubric evidence. Regression tests passed. |
+| High | The unavailable-provider heuristic could credit a contradictory trace as complete and reward numeric off-topic text with a hint. | Phase 2 blocked unsupported mastery claims. The follow-up now grants credit only after the server verifies a complete trace against the official reference. |
 | High | Tabs shared one destructive reset cookie, so a stale tab could mutate another run. | Each run has a separate public identifier and path-scoped HttpOnly secret. HTTP cross-run, parallel counters and scoped reset passed. |
 | High | Terminal submission scrolled past the replay and focused Start New Run first. | Browser verified focus on Worked solution. The same path focuses Understanding summary for successful completion. |
 | Medium | Misconception guidance depended on a broad suggested focus. Some ordinary solution requests were missed, and schema combinations could contradict their own evidence. | Diagnosis-specific progressive prompts, scoped request wording, and cross-field validation. Tutor and provider fixture tests passed. |

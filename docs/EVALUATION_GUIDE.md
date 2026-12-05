@@ -10,7 +10,7 @@ For a three-turn unsuccessful scenario, submit three distinct incorrect attempts
 
 ## Local checks
 
-Run `npm run dev`, then run `npm test` and `UNFOLD_TEST_URL=http://127.0.0.1:8787 npm run test:http`. Local inference failures use the visible Temporary fallback notice. The fallback can give limited hints but never certifies mastery.
+Run `npm run dev`, then run `npm test` and `UNFOLD_TEST_URL=http://127.0.0.1:8787 npm run test:http`. Local inference failures use the visible Temporary fallback notice. The fallback verifies complete traces in supported formats and identifies uncertain traces as unverified.
 
 ## Live release checks
 

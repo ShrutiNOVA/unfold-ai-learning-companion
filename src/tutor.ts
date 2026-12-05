@@ -1,5 +1,6 @@
 import type { Action, Label, Turn } from './contract.ts'
 import { solution } from './reference.ts'
+import { verifiesCompleteTrace } from './verify-trace.ts'
 import { containsPersonalDetails } from './private-input.ts'
 
 export const gaps = {
@@ -92,14 +93,19 @@ const misconceptionHints: Partial<Record<Misconception, { focus: Gap; prompts: r
 const redirect = 'Please return to the Binary Search exercise and share your attempt or ask for help.'
 const neutral = 'Could you explain your reasoning in a little more detail?'
 
-function temporaryAssessment(answer: string): Assessment {
+function temporaryAssessment(answer: string): Assessment | undefined {
+  const focus = 'middle'
+  if (verifiesCompleteTrace(answer)) return {
+    correctness: 'correct', misconception: 'none', demonstrated: [...gapKeys], missing: [], focus, next: 'absent',
+  }
   const clean = answer.toLowerCase()
   const scan = /\b(?:linear (?:search|scan)|(?:check|inspect|scan|compare)\w*\b.{0,60}\bone by one|(?:each|every) (?:array )?(?:item|element)\b.{0,35}\b(?:from the |in order|until)|(?:go|walk|check)\w* through (?:every|each) (?:item|element))\b/.test(clean)
   const indexOnly = /^(?:(?:the )?(?:answer|target) (?:is|was) )?(?:at )?(?:index|position)\s*[:=]?\s*\d[.!]?$/.test(clean) || clean === '5'
   const rounding = /\b(?:round(?:ed|ing)? up|ceiling)\b/.test(clean)
   const onTopic = scan || indexOnly || rounding || /\bbinary search\b|\b(?:low|high|mid)\s*(?:=|is\b|\d)|\b(?:midpoint|middle index|search range)\b/.test(clean) || /^(?:please )?(?:help(?: me)?|(?:can i (?:have|get) )?(?:a )?hint|i(?:['’]m| am) stuck)[?.!]*$/.test(clean)
-  const misconception = scan ? 'scan' : rounding ? 'roundUp' : 'none'
-  const focus = 'middle'
+  const describesAnAlternative = /\b(?:not|never|instead of|rather than|without|avoid)\b|n['’]t\b/.test(clean)
+  const misconception = describesAnAlternative ? 'none' : scan ? 'scan' : rounding ? 'roundUp' : 'none'
+  if (onTopic && !indexOnly && misconception === 'none' && !/\b(?:help|hint|stuck)\b/.test(clean)) return
   return {
     correctness: indexOnly ? 'incomplete' : onTopic ? 'incorrect' : 'invalid',
     misconception, demonstrated: [], missing: [...gapKeys], focus, next: focus,
@@ -123,7 +129,7 @@ export async function advance(previous: State, action: Action, evaluate: Evaluat
       fallback = true
       assessment = temporaryAssessment(answer)
     }
-    if (!fallback && assessment.correctness !== 'invalid') state.evidence.push(assessment)
+    if (assessment && assessment.correctness !== 'invalid' && (!fallback || assessment.correctness === 'correct')) state.evidence.push(assessment)
   }
   const isRedirect = invalid || assessment?.correctness === 'invalid'
   const correct = assessment?.correctness === 'correct'
@@ -137,7 +143,7 @@ export async function advance(previous: State, action: Action, evaluate: Evaluat
     state.ended = true
     const label: Label = reveal ? 'Getting Started' : state.hints ? 'Developing' : 'Demonstrated Understanding'
     const best = state.evidence.at(-1)
-    const next = best?.missing.includes(best.next as Gap) ? best.next : best?.missing[0] ?? (correct ? 'absent' : 'middle')
+    const next = correct ? 'absent' : best?.missing.includes(best.next as Gap) ? best.next : best?.missing[0] ?? 'middle'
     const focus = best?.missing.includes(best.focus) ? best.focus : best?.missing[0]
     const evidence = correct
       ? (state.hints ? 'After guidance, you traced the midpoint comparisons and boundary updates and gave the final index and inspection count.' : 'You traced the midpoint comparisons and boundary updates and gave the final index and inspection count before any hint.')
@@ -150,7 +156,8 @@ export async function advance(previous: State, action: Action, evaluate: Evaluat
       label, evidence, next: next === 'absent' ? 'Trace a search where the target is absent and explain when the range becomes invalid.' : `Trace the search again and ${gaps[next]}.`,
     } } }
   }
-  if (isRedirect || !assessment) return respond('redirect', redirect)
+  if (isRedirect) return respond('redirect', redirect)
+  if (!assessment) return respond('redirect', 'The AI tutor is unavailable and I couldn’t verify this trace offline. You can restate your bounds, midpoint checks and result, or continue to the worked solution.')
   if (state.turns === 1 && assessment.correctness === 'incomplete') {
     state.clarified = true
     return respond('clarification', neutral)
