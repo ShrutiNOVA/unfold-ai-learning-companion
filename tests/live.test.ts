@@ -1,0 +1,72 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import type { Turn } from '../src/contract.ts'
+
+const origin = process.env.UNFOLD_TEST_URL
+assert.ok(origin, 'Set UNFOLD_TEST_URL to a running app with live inference enabled')
+
+async function run() {
+  const headers = { Origin: origin!, 'Content-Type': 'application/json' }
+  const start = await fetch(origin + '/api/run', { method: 'POST', headers, body: '{}' })
+  assert.equal(start.status, 201)
+  const cookie = start.headers.get('set-cookie')!.split(';')[0]
+  let revision = 0
+  return async (answer: string) => {
+    const response = await fetch(origin + '/api/turn', {
+      method: 'POST',
+      headers: { ...headers, Cookie: cookie },
+      body: JSON.stringify({ revision, id: randomUUID(), action: { kind: 'attempt', answer } }),
+    })
+    assert.equal(response.status, 200)
+    const turn = await response.json() as Turn
+    assert.equal(turn.fallback, false, 'Expected live inference without fallback')
+    revision = turn.turns
+    return turn
+  }
+}
+const correct = 'low = 0, high = 8. Mid = 4 has 23, so low = 5. Mid = 6 has 38, so high = 5. Mid = 5 has 31 and the search is done. Found at index 5. Three middle elements inspected.'
+const alternate = 'I start with the inclusive interval [0,8]. Slot four holds twenty-three, which is too low, leaving slots five through eight. Slot six contains thirty-eight, which is too high, leaving only slot five. Its value is thirty-one, so I stop with zero-based position five after three probes.'
+
+test('live evaluator accepts the official trace and equivalent prose', async () => {
+  for (const answer of [correct, alternate]) {
+    const submit = await run()
+    const turn = await submit(answer)
+    assert.equal(turn.summary?.label, 'Demonstrated Understanding')
+    assert.equal(turn.solution, undefined)
+  }
+})
+
+test('live evaluator guides linear-search misconception and credits a revised trace', async () => {
+  const submit = await run()
+  const first = await submit('I check each item from the left until I reach 31. That is six inspections.')
+  assert.equal(first.kind, 'hint')
+  assert.match(first.message, /middle|midpoint|single position|bound/i)
+  assert.equal(first.solution, undefined)
+  const second = await submit(alternate)
+  assert.equal(second.summary?.label, 'Developing')
+})
+
+test('live evaluator recognizes missing reasoning and declines off-topic requests', async () => {
+  const submit = await run()
+  const first = await submit('The answer is at index 5.')
+  assert.equal(first.kind, 'clarification')
+  const corrected = await submit(correct)
+  assert.equal(corrected.summary?.label, 'Demonstrated Understanding')
+  const offTopic = await run()
+  const redirect = await offTopic('What is the weather in Paris tomorrow?')
+  assert.equal(redirect.kind, 'redirect')
+  assert.equal(redirect.hints, 0)
+  assert.equal(redirect.solution, undefined)
+})
+
+test('live evaluator treats partial reasoning as incomplete work and reveals at the terminal turn', async () => {
+  const submit = await run()
+  const partial = 'I start with low 0 and high 8. Mid is 4 where the value is 23, so I go right. It ends at index 5.'
+  assert.equal((await submit(partial)).kind, 'hint')
+  const second = await submit('Mid is 4 and then I check every element sequentially until 31.')
+  assert.equal(second.hints, 2)
+  const third = await submit('The answer is 4 because it was the first midpoint.')
+  assert.equal(third.summary?.label, 'Getting Started')
+  assert.equal(third.solution?.index, 5)
+})

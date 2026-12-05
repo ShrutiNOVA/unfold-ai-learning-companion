@@ -81,6 +81,44 @@ function section(title: string, style: string) {
   return box
 }
 
+function replay(solution: NonNullable<Turn['solution']>) {
+  const panel = el('div', undefined, 'replay')
+  const caption = el('p', undefined, 'replay-caption')
+  caption.setAttribute('role', 'status')
+  const cells = el('ol', undefined, 'array replay-array')
+  cells.setAttribute('aria-label', 'Search range by value and index')
+  const previous = el('button', '← Previous', 'quiet')
+  const next = el('button', 'Next →', 'quiet')
+  previous.type = next.type = 'button'
+  const buttons = el('div', undefined, 'replay-actions')
+  buttons.append(previous, next)
+  panel.append(caption, cells, buttons)
+
+  const elements = array.map((value, index) => {
+    const cell = el('li')
+    cell.append(el('strong', String(value)), el('small', String(index)))
+    cells.append(cell)
+    return cell
+  })
+  let index = 0
+  function paint() {
+    const { low, high, mid, value, decision } = solution.rows[index]
+    caption.textContent = `Step ${index + 1} of ${solution.rows.length}. Midpoint ${mid} holds ${value}. ${decision}`
+    elements.forEach((cell, position) => {
+      const outside = position < low || position > high
+      cell.classList.toggle('outside', outside)
+      cell.classList.toggle('midpoint', position === mid)
+      cell.setAttribute('aria-label', `Index ${position}, value ${array[position]}${outside ? ', discarded' : position === mid ? ', midpoint' : ', in range'}`)
+    })
+    previous.disabled = index === 0
+    next.disabled = index === solution.rows.length - 1
+  }
+  previous.addEventListener('click', () => { index--; paint(); if (previous.disabled) next.focus() })
+  next.addEventListener('click', () => { index++; paint(); if (next.disabled) previous.focus() })
+  paint()
+  return panel
+}
+
 function render(turn: Turn) {
   if (turn.fallback) entry('Temporary fallback', 'The AI tutor is temporarily unavailable. Feedback is limited for this turn.')
   if (turn.message) {
@@ -97,7 +135,7 @@ function render(turn: Turn) {
         el('p', row.decision))
       rows.append(step)
     }
-    box.append(rows, el('p', `Found at index ${solution.index} after inspecting ${solution.inspected} middle elements.`),
+    box.append(replay(solution), rows, el('p', `Found at index ${solution.index} after inspecting ${solution.inspected} middle elements.`),
       el('p', solution.explanation))
   }
   if (turn.summary) {

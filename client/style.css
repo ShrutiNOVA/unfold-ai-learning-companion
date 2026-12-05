@@ -107,3 +107,20 @@ dialog::backdrop { background: #20382a77; }
   .tutor-head, .tutor-body, #composer { padding-inline: .7rem; }
   .checklist { margin-top: .4rem; padding-top: .3rem; font-size: .83rem; }
 }
+
+.replay {
+  background: var(--sage);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  margin: .65rem 0;
+  padding: .6rem;
+}
+.replay-caption { font-size: .8rem; font-weight: 600; min-height: 2.5em; }
+.replay-array { margin-top: .4rem; }
+.replay-array li strong { transition: background-color .18s ease, color .18s ease, border-color .18s ease; }
+.replay-array .midpoint strong { background: var(--forest); color: white; border-color: var(--forest); }
+.replay-array .outside strong { background: #e3e7dc; color: #4b5b4e; border-style: dashed; }
+.replay-actions { display: flex; justify-content: space-between; margin-top: .5rem; gap: .35rem; }
+@media (prefers-reduced-motion: reduce) {
+  .replay-array li strong { transition: none; }
+}
